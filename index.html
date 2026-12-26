@@ -328,9 +328,10 @@
         </div>
         <p class="tiny" id="ocr-key-status"></p>
 
-        <label for="ocr-image">Pilih / Ambil foto</label>
-        <input id="ocr-image" type="file" accept="image/*">
+        <button class="btn" id="btn-pick-file" style="width:100%;justify-content:center;">📁 Pilih / Ambil Foto</button>
         <p class="tiny" id="ocr-file-status">Belum ada file dipilih.</p>
+        <input id="ocr-image" type="file" accept="image/*" style="display:none;">
+        <button class="btn ok" id="btn-run-ocr" style="width:100%;justify-content:center;margin-top:8px;">🔍 Proses OCR</button>
 
         <div class="ocr-box">
           <h3>Hasil Ekstraksi</h3>
@@ -667,19 +668,60 @@
   });
 
   var ocrFile = null;
+  var ocrBase64 = null;
+
+  // Fallback: try native file picker bridge
+  $("btn-pick-file").addEventListener("click", function(){
+    if (typeof AndroidBridge !== "undefined" && AndroidBridge && typeof AndroidBridge.openFilePicker === "function") {
+      $("ocr-file-status").textContent = "Membuka pemilih file...";
+      AndroidBridge.openFilePicker();
+    } else {
+      // Fallback to HTML file input
+      $("ocr-image").click();
+    }
+  });
+
+  // Also keep HTML file input working as backup
   $("ocr-image").addEventListener("change", function(e){
-    ocrFile = e.target.files[0] || null;
-    if (ocrFile) {
-      $("ocr-file-status").textContent = "File: " + ocrFile.name + " (" + Math.round(ocrFile.size/1024) + " KB)";
+    var file = e.target.files[0] || null;
+    if (file) {
+      ocrFile = file;
+      $("ocr-file-status").textContent = "File: " + file.name + " (" + Math.round(file.size/1024) + " KB)";
       $("ocr-raw").classList.add("hidden");
-      // reset fields
       $("ocr-resi").value = "";
       $("ocr-wa").value = "";
       $("ocr-alamat").value = "";
-    } else {
-      $("ocr-file-status").textContent = "Belum ada file dipilih.";
+      // Read file as base64
+      var reader = new FileReader();
+      reader.onload = function(ev){
+        ocrBase64 = ev.target.result.split(',')[1];
+      };
+      reader.readAsDataURL(file);
     }
   });
+
+  // OCR run button
+  document.getElementById("btn-run-ocr").addEventListener("click", function(){
+    runOCR();
+  });
+
+  // Called from Java when file picker returns base64 data
+  window.onFilePicked = function(b64){
+    if (!b64) {
+      $("ocr-file-status").textContent = "Tidak ada file dipilih.";
+      return;
+    }
+    ocrBase64 = b64;
+    $("ocr-file-status").textContent = "File dipilih (" + Math.round(b64.length/1024) + " KB)";
+    $("ocr-raw").classList.add("hidden");
+    $("ocr-resi").value = "";
+    $("ocr-wa").value = "";
+    $("ocr-alamat").value = "";
+  };
+
+  window.onFilePickFailed = function(){
+    $("ocr-file-status").textContent = "Gagal membuka pemilih file.";
+  };
 
   function parseOCR(text){
     var result = {resi:"", wa:"", alamat:""};
@@ -715,13 +757,25 @@
   }
 
   function runOCR(){
-    if (!ocrFile) { $("ocr-key-status").textContent = "Pilih foto dulu."; return; }
+    if (!ocrBase64 && !ocrFile) { $("ocr-key-status").textContent = "Pilih foto dulu."; return; }
     if (!ocrApiKey) { $("ocr-key-status").textContent = "Masukkan API Key OCR.space dulu."; return; }
 
     $("ocr-key-status").textContent = "Mengirim ke OCR.server...";
 
     var formData = new FormData();
-    formData.append("file", ocrFile);
+    if (ocrFile) {
+      formData.append("file", ocrFile);
+    } else if (ocrBase64) {
+      // Convert base64 to blob
+      var byteChars = atob(ocrBase64);
+      var byteNumbers = new Array(byteChars.length);
+      for (var i = 0; i < byteChars.length; i++) {
+        byteNumbers[i] = byteChars.charCodeAt(i);
+      }
+      var byteArray = new Uint8Array(byteNumbers);
+      var blob = new Blob([byteArray], {type: "image/jpeg"});
+      formData.append("file", blob, "photo.jpg");
+    }
     formData.append("apikey", ocrApiKey);
     formData.append("language", "ind");
     formData.append("isTable", "true");
