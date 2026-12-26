@@ -391,16 +391,32 @@
   // ---------- tab switching ----------
   var tabs = document.querySelectorAll("nav.tabs button");
   tabs.forEach(function(btn){
-    btn.addEventListener("click", function(){
+    btn.addEventListener("click", function(e){
+      e.preventDefault();
+      var tabId = btn.getAttribute("data-tab");
       tabs.forEach(function(b){ b.classList.remove("active"); });
       btn.classList.add("active");
-      var id = btn.dataset.tab;
       document.querySelectorAll(".panel").forEach(function(p){
-        p.classList.toggle("active", p.id === "tab-" + id);
+        if (p.id === "tab-" + tabId) {
+          p.classList.add("active");
+          p.style.display = "block";
+        } else {
+          p.classList.remove("active");
+          p.style.display = "none";
+        }
       });
-      if (id === "rute") renderRute();
+      if (tabId === "rute") renderRute();
+    });
+    btn.addEventListener("touchstart", function(e){
+      e.preventDefault();
     });
   });
+
+  // ---------- error handler ----------
+  window.onerror = function(msg, url, line) {
+    console.log("JS Error: " + msg + " at " + url + ":" + line);
+    return true;
+  };
 
   // ---------- alamat ----------
   function renderAlamat(){
