@@ -176,13 +176,17 @@
       <div class="card">
         <h2>Input alamat <span class="pill" id="alamat-count">0/50</span></h2>
         <p class="hint">Tempel atau masukkan alamat penerima. Maksimal 50 alamat (1 per baris).</p>
-        <label for="alamat-input">Alamat baru</label>
-        <textarea id="alamat-input" placeholder="Contoh: Jl. Melati 5, Blok C, Bandung&#10;Atau tempel banyak alamat, 1 per baris"></textarea>
+        <label for="alamat-input">Alamat baru (1 per baris, maks 50)</label>
+        <textarea id="alamat-input" placeholder="Tempel banyak alamat sekaligus, 1 per baris:&#10;Jl. Melati 5, Blok C, Bandung&#10;Jl. Mawar 12, Cimahi&#10;Jl. Anggrek 3, Jakarta"></textarea>
         <div class="row" style="margin-top:6px;">
           <button class="btn" id="btn-add">Tambah / Tempel</button>
           <button class="btn ghost" id="btn-clear-input">Bersihkan</button>
         </div>
+        <div class="row" style="margin-top:8px;">
+          <button class="btn ghost" id="btn-paste-clip" style="flex:1 1 auto;">📋 Tempel dari clipboard</button>
+        </div>
         <p class="tiny" id="alamat-status" style="margin-top:8px;"></p>
+        <p class="tiny" id="alamat-preview" style="margin-top:4px;"></p>
       </div>
 
       <div class="card">
@@ -373,36 +377,66 @@
   function addAlamat(){
     var raw = $("alamat-input").value;
     var lines = raw.split(/\r?\n/).map(function(s){ return s.trim(); }).filter(Boolean);
-    var added = 0;
+    var added = 0, dup = 0, full = false;
     lines.forEach(function(line){
-      if (alamat.length >= MAX_ALAMAT) {
-        $("alamat-status").textContent = "Maksimal " + MAX_ALAMAT + " alamat.";
-        return;
-      }
+      if (alamat.length >= MAX_ALAMAT) { full = true; return; }
       if (alamat.indexOf(line) === -1) {
         alamat.push(line);
         added++;
+      } else {
+        dup++;
       }
     });
-    if (added > 0 || lines.length === 0) {
+    if (added > 0) {
       saveAlamat();
       renderAlamat();
       renderRute();
     }
-    $("alamat-status").textContent = lines.length === 0
-      ? "Isi alamat dulu."
-      : (added > 0 ? added + " alamat ditambahkan." : "Alamat sudah ada atau kosong.");
-    if (lines.length > 0) {
-      // keep only pasted batch in input? clear only when fully added
-      if (alamat.length < MAX_ALAMAT) $("alamat-input").value = "";
+    if (lines.length === 0) {
+      $("alamat-status").textContent = "Isi alamat dulu.";
+    } else if (full) {
+      $("alamat-status").textContent = added + " alamat ditambahkan. Maksimal " + MAX_ALAMAT + " tercapai.";
+    } else {
+      $("alamat-status").textContent = added + " alamat ditambahkan" + (dup > 0 ? " (" + dup + " duplikat dilewati)" : "") + ".";
     }
+    if (lines.length > 0 && alamat.length < MAX_ALAMAT) $("alamat-input").value = "";
+  }
+
+  function updatePreview(){
+    var raw = $("alamat-input").value;
+    var lines = raw.split(/\r?\n/).map(function(s){ return s.trim(); }).filter(Boolean);
+    var newCount = 0;
+    lines.forEach(function(line){
+      if (alamat.indexOf(line) === -1 && alamat.length + newCount < MAX_ALAMAT) newCount++;
+    });
+    $("alamat-preview").textContent = lines.length === 0
+      ? ""
+      : lines.length + " baris terdeteksi; " + newCount + " baru akan ditambahkan (sisa " + (MAX_ALAMAT - alamat.length) + ").";
   }
 
   $("btn-add").addEventListener("click", addAlamat);
+  $("alamat-input").addEventListener("input", updatePreview);
   $("alamat-input").addEventListener("keydown", function(e){
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); addAlamat(); }
   });
-  $("btn-clear-input").addEventListener("click", function(){ $("alamat-input").value = ""; $("alamat-status").textContent = ""; });
+  $("btn-clear-input").addEventListener("click", function(){ $("alamat-input").value = ""; $("alamat-status").textContent = ""; updatePreview(); });
+  $("btn-paste-clip").addEventListener("click", function(){
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      navigator.clipboard.readText().then(function(text){
+        if (text) {
+          $("alamat-input").value = text;
+          updatePreview();
+          $("alamat-status").textContent = "Teks ditempel dari clipboard.";
+        } else {
+          $("alamat-status").textContent = "Clipboard kosong.";
+        }
+      }).catch(function(){
+        $("alamat-status").textContent = "Gagal membaca clipboard. Tempel manual (tahan lalu paste).";
+      });
+    } else {
+      $("alamat-status").textContent = "Tempel manual: tahan di area teks lalu pilih Paste.";
+    }
+  });
   $("btn-clear-all").addEventListener("click", function(){
     if (alamat.length === 0) return;
     if (confirm("Hapus semua alamat?")) {

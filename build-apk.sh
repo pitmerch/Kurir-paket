@@ -53,8 +53,7 @@ done
 
 find src build/gen -name '*.java' > build/sources.txt
 [ -s build/sources.txt ] || fail "no .java sources under src/"
-javac -source 8 -target 8 -bootclasspath "$CLASSPATH_JARS" -Xlint:-options \
-    -d build/classes @build/sources.txt
+javac -cp "$CLASSPATH_JARS" -d build/classes @build/sources.txt
 
 jar cf build/classes.jar -C build/classes .
 d8 --min-api "$MIN_SDK" --lib "$ANDROID_JAR" --output build/dex build/classes.jar $LIB_JARS

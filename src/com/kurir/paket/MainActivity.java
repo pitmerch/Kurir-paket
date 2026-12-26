@@ -10,8 +10,8 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         WebView web = new WebView(this);
-        web.setWebViewClient(new WebViewClient());
         web.getSettings().setJavaScriptEnabled(true);
+        web.setWebViewClient(new WebViewClient());
         web.loadUrl("file:///android_asset/index.html");
         setContentView(web);
     }
