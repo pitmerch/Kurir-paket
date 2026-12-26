@@ -764,34 +764,85 @@
 
     var formData = new FormData();
     if (ocrFile) {
+      // Compress image if too large (max 1MB for free OCR)
+      if (ocrFile.size > 1024 * 1024) {
+        var reader = new FileReader();
+        reader.onload = function(ev){
+          var img = new Image();
+          img.onload = function(){
+            var canvas = document.createElement("canvas");
+            var scale = Math.sqrt((1024*1024) / ocrFile.size);
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            var ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            canvas.toBlob(function(blob){
+              formData.append("file", blob, "photo.jpg");
+              formData.append("apikey", ocrApiKey);
+              formData.append("language", "eng");
+              formData.append("isTable", "true");
+              formData.append("scale", "true");
+              formData.append("OCREngine", "2");
+              formData.append("filetype", "JPG");
+              doOCR(formData);
+            }, "image/jpeg", 0.85);
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(ocrFile);
+        return; // async path
+      }
       formData.append("file", ocrFile);
     } else if (ocrBase64) {
-      // Convert base64 to blob
-      var byteChars = atob(ocrBase64);
-      var byteNumbers = new Array(byteChars.length);
-      for (var i = 0; i < byteChars.length; i++) {
-        byteNumbers[i] = byteChars.charCodeAt(i);
-      }
-      var byteArray = new Uint8Array(byteNumbers);
-      var blob = new Blob([byteArray], {type: "image/jpeg"});
-      formData.append("file", blob, "photo.jpg");
+      // Compress base64 image
+      var img = new Image();
+      img.onload = function(){
+        var canvas = document.createElement("canvas");
+        var scale = Math.min(1, Math.sqrt((1024*1024) / (ocrBase64.length * 0.75)));
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        var ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(function(blob){
+          var fd = new FormData();
+          fd.append("file", blob, "photo.jpg");
+          fd.append("apikey", ocrApiKey);
+          fd.append("language", "eng");
+          fd.append("isTable", "true");
+          fd.append("scale", "true");
+          fd.append("OCREngine", "2");
+          fd.append("filetype", "JPG");
+          doOCR(fd);
+        }, "image/jpeg", 0.85);
+      };
+      img.src = "data:image/jpeg;base64," + ocrBase64;
+      return; // async path
     }
     formData.append("apikey", ocrApiKey);
-    formData.append("language", "ind");
+    formData.append("language", "eng");
     formData.append("isTable", "true");
     formData.append("scale", "true");
     formData.append("OCREngine", "2");
+    formData.append("filetype", "JPG");
 
-    fetch(OCR_API_URL, {method:"POST", body:formData})
+    doOCR(formData);
+
+  function doOCR(formData){ fetch(OCR_API_URL, {method:"POST", body:formData})
       .then(function(r){ return r.json(); })
       .then(function(data){
         if (data.IsErroredOnProcessing) {
           $("ocr-key-status").textContent = "OCR error: " + (data.ErrorMessage || "tidak diketahui");
+          var raw = $("ocr-raw");
+          raw.textContent = JSON.stringify(data, null, 2);
+          raw.classList.remove("hidden");
           return;
         }
         var parsed = data.ParsedResults && data.ParsedResults[0] ? data.ParsedResults[0].ParsedText : "";
         if (!parsed) {
-          $("ocr-key-status").textContent = "Tidak ada teks yang terdeteksi.";
+          $("ocr-key-status").textContent = "Tidak ada teks yang terdeteksi. Coba foto yang lebih jelas.";
+          var raw = $("ocr-raw");
+          raw.textContent = JSON.stringify(data, null, 2);
+          raw.classList.remove("hidden");
           return;
         }
         var raw = $("ocr-raw");
