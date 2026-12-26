@@ -826,6 +826,7 @@
     formData.append("filetype", "JPG");
 
     doOCR(formData);
+  }
 
   function doOCR(formData){ fetch(OCR_API_URL, {method:"POST", body:formData})
       .then(function(r){ return r.json(); })
