@@ -822,7 +822,7 @@
     formData.append("language", "eng");
     formData.append("isTable", "true");
     formData.append("scale", "true");
-    formData.append("OCREngine", "2");
+    formData.append("OCREngine", "1");
     formData.append("filetype", "JPG");
 
     doOCR(formData);
@@ -830,19 +830,17 @@
   function doOCR(formData){ fetch(OCR_API_URL, {method:"POST", body:formData})
       .then(function(r){ return r.json(); })
       .then(function(data){
+        var raw = $("ocr-raw");
+        raw.textContent = JSON.stringify(data, null, 2);
+        raw.classList.remove("hidden");
+
         if (data.IsErroredOnProcessing) {
           $("ocr-key-status").textContent = "OCR error: " + (data.ErrorMessage || "tidak diketahui");
-          var raw = $("ocr-raw");
-          raw.textContent = JSON.stringify(data, null, 2);
-          raw.classList.remove("hidden");
           return;
         }
         var parsed = data.ParsedResults && data.ParsedResults[0] ? data.ParsedResults[0].ParsedText : "";
         if (!parsed) {
           $("ocr-key-status").textContent = "Tidak ada teks yang terdeteksi. Coba foto yang lebih jelas.";
-          var raw = $("ocr-raw");
-          raw.textContent = JSON.stringify(data, null, 2);
-          raw.classList.remove("hidden");
           return;
         }
         var raw = $("ocr-raw");
