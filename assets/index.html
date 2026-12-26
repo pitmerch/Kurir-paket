@@ -321,7 +321,7 @@
         <h2>OCR Alamat &amp; Resi</h2>
         <p class="hint">Ambil foto atau pilih gambar dari galeri untuk mengekstrak teks alamat &amp; resi. Perlu API Key dari OCR.space.</p>
 
-        <label for="ocr-api-key">API Key OCR.space</h4>
+        <label for="ocr-api-key">API Key OCR.space</label>
         <div class="row" style="margin-top:4px;">
           <input id="ocr-api-key" type="password" placeholder="Masukkan API Key OCR.space">
           <button class="btn ghost sm" id="ocr-save-key">Simpan</button>
@@ -646,8 +646,9 @@
 
   // ---------- OCR ----------
   var OCR_API_URL = "https://api.ocr.space/parse/image";
-  var ocrApiKey = localStorage.getItem("ocr-api-key") || "";
+  var ocrApiKey = localStorage.getItem("ocr-api-key") || "K8164446870802988957";
   $("ocr-api-key").value = ocrApiKey;
+  localStorage.setItem("ocr-api-key", ocrApiKey);
   if (ocrApiKey) {
     $("ocr-key-status").textContent = "API Key tersimpan (" + ocrApiKey.substring(0,4) + "..." + ocrApiKey.slice(-4) + ")";
   } else {
