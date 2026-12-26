@@ -122,6 +122,23 @@
     background:var(--bg);border:1px solid var(--line);border-radius:10px;
     padding:12px;font-size:13.5px;margin-top:8px;white-space:pre-wrap;
   }
+  .ocr-box{
+    background:var(--card);border:1px solid var(--line);border-radius:10px;
+    padding:12px;margin-top:10px;
+  }
+  .ocr-box h3{margin-top:0;}
+  .ocr-field{margin-bottom:10px;}
+  .ocr-field label{font-size:12px;color:var(--muted);display:block;margin-bottom:2px;}
+  .ocr-field input, .ocr-field textarea{
+    width:100%;font:inherit;font-size:13px;padding:8px 10px;
+    background:var(--bg);border:1px solid var(--line);border-radius:8px;
+  }
+  .ocr-result{
+    background:var(--accent-soft);border-radius:10px;padding:10px;margin-top:10px;
+    font-size:13px;white-space:pre-wrap;
+  }
+  .ocr-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;}
+  .ocr-actions button{flex:1 1 auto;}
   .note{
     font-size:12.5px;color:var(--muted);margin-top:10px;
   }
@@ -145,6 +162,7 @@
     <button data-tab="rute">Rute</button>
     <button data-tab="wa">Template WA</button>
     <button data-tab="kalk">Kalkulator</button>
+    <button data-tab="ocr">OCR Alamat</button>
   </nav>
 
   <main>
@@ -294,6 +312,49 @@
           <div class="stat ok"><div class="k">Total paket</div><div class="v" id="r-paket">0</div></div>
         </div>
         <p class="note" id="calc-note"></p>
+      </div>
+    </section>
+
+    <!-- OCR ALAMAT -->
+    <section class="panel" id="tab-ocr">
+      <div class="card">
+        <h2>OCR Alamat &amp; Resi</h2>
+        <p class="hint">Ambil foto atau pilih gambar dari galeri untuk mengekstrak teks alamat &amp; resi. Perlu API Key dari OCR.space.</p>
+
+        <label for="ocr-api-key">API Key OCR.space</h4>
+        <div class="row" style="margin-top:4px;">
+          <input id="ocr-api-key" type="password" placeholder="Masukkan API Key OCR.space">
+          <button class="btn ghost sm" id="ocr-save-key">Simpan</button>
+        </div>
+        <p class="tiny" id="ocr-key-status"></p>
+
+        <label for="ocr-image">Pilih / Ambil foto</label>
+        <input id="ocr-image" type="file" accept="image/*">
+        <p class="tiny" id="ocr-file-status">Belum ada file dipilih.</p>
+
+        <div class="ocr-box">
+          <h3>Hasil Ekstraksi</h3>
+          <div class="ocr-field">
+            <label>Nomor Resi</label>
+            <input id="ocr-resi" type="text" placeholder="Contoh: SPX123456789">
+          </div>
+          <div class="ocr-field">
+            <label>Nomor WA Pelanggan</label>
+            <input id="ocr-wa" type="text" placeholder="Contoh: 08123456789">
+          </div>
+          <div class="ocr-field">
+            <label>Alamat Tujuan</label>
+            <textarea id="ocr-alamat" rows="3" placeholder="Alamat akan diisi otomatis dari hasil OCR..."></textarea>
+          </div>
+          <div class="ocr-actions">
+            <button class="btn" id="ocr-fill-alamat">Masukkan ke Daftar Alamat</button>
+            <button class="btn ghost sm" id="ocr-copy-resi">Salin Resi</button>
+            <button class="btn ghost sm" id="ocr-copy-wa">Salin WA</button>
+            <button class="btn ghost sm" id="ocr-copy-alamat">Salin Alamat</button>
+          </div>
+        </div>
+
+        <div class="ocr-result hidden" id="ocr-raw"></div>
       </div>
     </section>
   </main>
@@ -582,6 +643,162 @@
     $("clock").textContent = "Sistem operasi kurir & laporan • " + d.toLocaleDateString("id-ID", {weekday:"long", year:"numeric", month:"long", day:"numeric"});
   }
   tick();
+
+  // ---------- OCR ----------
+  var OCR_API_URL = "https://api.ocr.space/parse/image";
+  var ocrApiKey = localStorage.getItem("ocr-api-key") || "";
+  $("ocr-api-key").value = ocrApiKey;
+  if (ocrApiKey) {
+    $("ocr-key-status").textContent = "API Key tersimpan (" + ocrApiKey.substring(0,4) + "..." + ocrApiKey.slice(-4) + ")";
+  } else {
+    $("ocr-key-status").textContent = "Masukkan API Key OCR.space dulu.";
+  }
+
+  $("ocr-save-key").addEventListener("click", function(){
+    var key = $("ocr-api-key").value.trim();
+    if (!key) {
+      $("ocr-key-status").textContent = "API Key tidak boleh kosong.";
+      return;
+    }
+    localStorage.setItem("ocr-api-key", key);
+    ocrApiKey = key;
+    $("ocr-key-status").textContent = "API Key tersimpan (" + key.substring(0,4) + "..." + key.slice(-4) + ")";
+  });
+
+  var ocrFile = null;
+  $("ocr-image").addEventListener("change", function(e){
+    ocrFile = e.target.files[0] || null;
+    if (ocrFile) {
+      $("ocr-file-status").textContent = "File: " + ocrFile.name + " (" + Math.round(ocrFile.size/1024) + " KB)";
+      $("ocr-raw").classList.add("hidden");
+      // reset fields
+      $("ocr-resi").value = "";
+      $("ocr-wa").value = "";
+      $("ocr-alamat").value = "";
+    } else {
+      $("ocr-file-status").textContent = "Belum ada file dipilih.";
+    }
+  });
+
+  function parseOCR(text){
+    var result = {resi:"", wa:"", alamat:""};
+    var lines = text.split(/\r?\n/).map(function(l){return l.trim();}).filter(Boolean);
+
+    // find WA number (Indonesian mobile)
+    for (var i=0; i<lines.length; i++){
+      var m = lines[i].match(/(?:08|\+628)[0-9]{8,12}/);
+      if (m){ result.wa = m[0]; break; }
+    }
+
+    // find resi (SPX + digits, or alphanumeric 8-20 chars)
+    for (var i=0; i<lines.length; i++){
+      var m = lines[i].match(/\b(?:SPX|SPXID|RESI|Resi|resi)?[:\s]*([A-Z0-9]{6,20})\b/i);
+      if (m){
+        var val = m[1];
+        if (!/^\d{4,}$/.test(val) || val.length >= 8) {
+          result.resi = val;
+          break;
+        }
+      }
+    }
+
+    // alamat: take the longest remaining line or combine lines after WA/resi
+    var addrCandidates = lines.filter(function(l){
+      return l !== result.wa && l !== result.resi && l.length > 5;
+    });
+    if (addrCandidates.length > 0){
+      result.alamat = addrCandidates.join(", ");
+    }
+
+    return result;
+  }
+
+  function runOCR(){
+    if (!ocrFile) { $("ocr-key-status").textContent = "Pilih foto dulu."; return; }
+    if (!ocrApiKey) { $("ocr-key-status").textContent = "Masukkan API Key OCR.space dulu."; return; }
+
+    $("ocr-key-status").textContent = "Mengirim ke OCR.server...";
+
+    var formData = new FormData();
+    formData.append("file", ocrFile);
+    formData.append("apikey", ocrApiKey);
+    formData.append("language", "ind");
+    formData.append("isTable", "true");
+    formData.append("scale", "true");
+    formData.append("OCREngine", "2");
+
+    fetch(OCR_API_URL, {method:"POST", body:formData})
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        if (data.IsErroredOnProcessing) {
+          $("ocr-key-status").textContent = "OCR error: " + (data.ErrorMessage || "tidak diketahui");
+          return;
+        }
+        var parsed = data.ParsedResults && data.ParsedResults[0] ? data.ParsedResults[0].ParsedText : "";
+        if (!parsed) {
+          $("ocr-key-status").textContent = "Tidak ada teks yang terdeteksi.";
+          return;
+        }
+        var raw = $("ocr-raw");
+        raw.textContent = parsed;
+        raw.classList.remove("hidden");
+
+        var p = parseOCR(parsed);
+        $("ocr-resi").value = p.resi;
+        $("ocr-wa").value = p.wa;
+        $("ocr-alamat").value = p.alamat;
+        $("ocr-key-status").textContent = "Selesai. Periksa hasil di atas.";
+      })
+      .catch(function(err){
+        $("ocr-key-status").textContent = "Gagal terhubung ke OCR.server: " + err.message;
+      });
+  }
+
+  document.getElementById("ocr-fill-alamat").addEventListener("click", function(){
+    var addr = $("ocr-alamat").value.trim();
+    if (!addr) { $("ocr-key-status").textContent = "Alamat kosong."; return; }
+    if (alamat.indexOf(addr) === -1 && alamat.length < MAX_ALAMAT) {
+      alamat.push(addr);
+      saveAlamat();
+      renderAlamat();
+      renderRute();
+      $("ocr-key-status").textContent = "Alamat dimasukkan ke daftar.";
+    } else if (alamat.indexOf(addr) !== -1) {
+      $("ocr-key-status").textContent = "Alamat sudah ada di daftar.";
+    } else {
+      $("ocr-key-status").textContent = "Maksimal " + MAX_ALAMAT + " alamat.";
+    }
+  });
+
+  document.getElementById("ocr-copy-resi").addEventListener("click", function(){
+    var t = $("ocr-resi").value;
+    if (!t) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t).then(function(){
+        $("ocr-key-status").textContent = "Resi disalin.";
+      });
+    }
+  });
+
+  document.getElementById("ocr-copy-wa").addEventListener("click", function(){
+    var t = $("ocr-wa").value;
+    if (!t) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t).then(function(){
+        $("ocr-key-status").textContent = "WA disalin.";
+      });
+    }
+  });
+
+  document.getElementById("ocr-copy-alamat").addEventListener("click", function(){
+    var t = $("ocr-alamat").value;
+    if (!t) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t).then(function(){
+        $("ocr-key-status").textContent = "Alamat disalin.";
+      });
+    }
+  });
 
   // ---------- init ----------
   renderAlamat();
