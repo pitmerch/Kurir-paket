@@ -388,7 +388,7 @@
   function num(v){ return Number(v) || 0; }
 
   // ---------- tab switching ----------
-  function switchTab(tabId) {
+  window.switchTab = function(tabId) {
     var tabs = document.querySelectorAll("nav.tabs button");
     tabs.forEach(function(b){ b.classList.remove("active"); });
     var activeBtn = document.querySelector('nav.tabs button[data-tab="' + tabId + '"]');
@@ -402,23 +402,16 @@
         p.style.display = "none";
       }
     });
-    if (tabId === "rute") renderRute();
-  }
-  window.switchTab = switchTab;
+    if (tabId === "rute") { try { renderRute(); } catch(e) {} }
+  };
 
   var tabs = document.querySelectorAll("nav.tabs button");
   tabs.forEach(function(btn){
     btn.addEventListener("click", function(e){
       e.preventDefault();
-      switchTab(btn.getAttribute("data-tab"));
+      window.switchTab(btn.getAttribute("data-tab"));
     });
   });
-
-  // ---------- error handler ----------
-  window.onerror = function(msg, url, line) {
-    console.log("JS Error: " + msg + " at " + url + ":" + line);
-    return true;
-  };
 
   // ---------- alamat ----------
   function renderAlamat(){
