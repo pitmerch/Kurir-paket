@@ -363,10 +363,14 @@
 <script>
 function switchTab(tabId) {
   var tabs = document.querySelectorAll("nav.tabs button");
-  tabs.forEach(function(b){ b.classList.remove("active"); });
+  for (var i = 0; i < tabs.length; i++) {
+    tabs[i].classList.remove("active");
+  }
   var activeBtn = document.querySelector('nav.tabs button[data-tab="' + tabId + '"]');
   if (activeBtn) activeBtn.classList.add("active");
-  document.querySelectorAll(".panel").forEach(function(p){
+  var panels = document.querySelectorAll(".panel");
+  for (var j = 0; j < panels.length; j++) {
+    var p = panels[j];
     if (p.id === "tab-" + tabId) {
       p.classList.add("active");
       p.style.display = "block";
@@ -374,7 +378,7 @@ function switchTab(tabId) {
       p.classList.remove("active");
       p.style.display = "none";
     }
-  });
+  }
   if (tabId === "rute") {
     try { renderRute(); } catch(e) {}
   }
@@ -409,12 +413,14 @@ function switchTab(tabId) {
 
   // ---------- tab switching (uses global switchTab) ----------
   var tabs = document.querySelectorAll("nav.tabs button");
-  tabs.forEach(function(btn){
-    btn.addEventListener("click", function(e){
-      e.preventDefault();
-      window.switchTab(btn.getAttribute("data-tab"));
-    });
-  });
+  for (var ti = 0; ti < tabs.length; ti++) {
+    (function(btn){
+      btn.addEventListener("click", function(e){
+        e.preventDefault();
+        window.switchTab(btn.getAttribute("data-tab"));
+      });
+    })(tabs[ti]);
+  }
 
   // ---------- alamat ----------
   function renderAlamat(){
